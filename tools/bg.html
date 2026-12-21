@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>칼퇴 계단 배경 변환기</title>
+<style>
+  body { margin:0; font-family: system-ui, sans-serif; background:#f4efe6; color:#1b1a2a; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px; }
+  h1 { margin: 0 0 8px; }
+  code { background:#fff; padding:1px 5px; border-radius:4px; }
+  #drop { display:block; border:3px dashed #1b1a2a; border-radius:14px; padding:28px; text-align:center; background:#fff; cursor:pointer; margin:16px 0; }
+  #drop.over { background:#fff1c9; }
+  #list { display:grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap:14px; }
+  .item { background:#fff; border:2px solid #1b1a2a; border-radius:12px; padding:10px; }
+  .item canvas { width:100%; display:block; border-radius:6px;
+    background: repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
+  .item .cap { font-size:13px; margin:6px 0; }
+  button { font: inherit; padding:6px 12px; border:2px solid #1b1a2a; border-radius:8px; background:#ffc83c; cursor:pointer; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🏢 칼퇴 계단 배경 변환기</h1>
+  <p>GPT로 만든 층 배경 PNG(창문 유리를 <b>마젠타 #FF00FF</b>로 칠한 것)를 넣으면 마젠타를 투명하게 뚫고, 가로 1152px로 줄여 <code>.webp</code>로 만들어 줍니다. 뚫린 창문으로는 게임 속 하늘(노을 → 밤)이 보입니다.</p>
+  <p>원본은 <code>assets/src/bg_이름.png</code>로 보관하고, 받은 파일은 <code>assets/bg/이름.webp</code>에 넣으세요. 예: <code>bg_lobby.png</code> → <code>lobby.webp</code>. <code>bg_title.png</code>(타이틀 화면 배경)은 마젠타 처리 없이 크게 변환합니다. 어느 층에 어떤 배경을 쓰는지는 <code>index.html</code>의 <code>ZONES</code>에서 정합니다.</p>
+  <label id="drop">🖼️ 배경 PNG 여러 장을 끌어다 놓거나 클릭해서 선택
+    <input type="file" id="file" accept="image/*" multiple hidden>
+  </label>
+  <div id="list"></div>
+</main>
+<script>
+{
+const OUT_W = 1152, QUALITY = 0.82;
+const fileEl = document.getElementById('file'), drop = document.getElementById('drop'), list = document.getElementById('list');
+window.__bgOutput = [];
+
+function outName(name) { return name.replace(/\.[^.]+$/, '').replace(/^bg_/, '') + '.webp'; }
+
+// 마젠타(창문 유리)만 투명하게. 바닥에 비친 연분홍 반사는 초록 성분이 높아서 남는다
+function keyMagenta(d) {
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    if (r < 150 || b < 150 || Math.abs(r - b) > 90) continue;
+    const a = Math.min(1, Math.max(0, (g - 70) / 60)); // g 70 이하 = 완전 투명, 130 이상 = 그대로
+    if (a >= 1) continue;
+    d[i + 3] = Math.round(d[i + 3] * a);
+    const cap = g + 30; // 가장자리에 남는 분홍 번짐 줄이기
+    d[i] = Math.min(r, cap); d[i + 2] = Math.min(b, cap);
+  }
+}
+
+function convert(file) {
+  return new Promise(resolve => {
+    const r = new FileReader();
+    r.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        // title*.png 는 타이틀 화면 전체 배경: 크게(최대 1920px) 두고, 노을 하늘의 보라색이 지워지지 않게 마젠타 처리를 하지 않는다
+        const isTitle = /^(bg_)?title/.test(file.name);
+        const ow = isTitle ? Math.min(1920, img.naturalWidth) : OUT_W;
+        const k = ow / img.naturalWidth, w = ow, h = Math.round(img.naturalHeight * k);
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const cx = c.getContext('2d'); cx.imageSmoothingQuality = 'high';
+        cx.drawImage(img, 0, 0, w, h);
+        if (!isTitle) { const id = cx.getImageData(0, 0, w, h); keyMagenta(id.data); cx.putImageData(id, 0, 0); }
+        let url = c.toDataURL('image/webp', isTitle ? 0.86 : QUALITY);
+        if (!url.startsWith('data:image/webp')) url = c.toDataURL('image/png');
+        const name = outName(file.name);
+        window.__bgOutput.push({ name, url });
+        const div = document.createElement('div'); div.className = 'item';
+        const cap = document.createElement('div'); cap.className = 'cap';
+        cap.textContent = `${file.name} → ${name} (${w}×${h}, ${(url.length * 0.75 / 1024).toFixed(0)}KB)`;
+        const btn = document.createElement('button'); btn.textContent = '⬇️ 다운로드';
+        btn.onclick = () => { const a = document.createElement('a'); a.href = url; a.download = name; a.click(); };
+        div.append(c, cap, btn); list.appendChild(div);
+        resolve();
+      };
+      img.src = r.result;
+    };
+    r.readAsDataURL(file);
+  });
+}
+async function load(files) { for (const f of files) await convert(f); window.__bgDone = true; }
+fileEl.addEventListener('change', () => load([...fileEl.files]));
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); load([...e.dataTransfer.files]); });
+}
+</script>
+</body>
+</html>
