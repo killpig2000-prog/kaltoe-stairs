@@ -593,7 +593,7 @@ let say = null, sayCd = 0, panicSaid = false; // 주인공 말풍선
 let skip = null; // 다음 날로 넘어가는 시간 경과 연출
 let spd = 0, lean = 0, lastStepT = 0, ghosts = []; // 달리기 연출: 속도(걸음/초), 앞기울기(rad), 잔상
 let diveK = 0; // 피버 머리 박기 자세 (0 = 서서 달림, 1 = 머리부터 돌진)
-let chasers = []; // 피해서 지나친 팀장님들: 부장님 뒤에 줄줄이 붙어 쫓아온다 (최근 3명)
+let chasers = [], teamSpawnT = 0; // 불타는 추격 팀장님들(길막이와 별개): 게이지가 바닥나면 위에서 나타나 부장님 뒤에 줄줄이 붙는다 (최대 3명)
 let goals = 0, runBestTime = Infinity, dayStartAt = 0, flashT = 0; // 퇴근 횟수, 이번 판 최단 퇴근, 오늘 시작 시각
 
 function setState(s) { state = s; document.body.dataset.state = s; }
@@ -633,7 +633,7 @@ function setup() {
   floats = []; parts = []; confetti = []; streaks = []; fx = []; goalT = 0;
   say = null; sayCd = 0; panicSaid = false;
   goals = 0; runBestTime = Infinity; dayStartAt = 0; flashT = 0; skip = null;
-  spd = 0; lean = 0; lastStepT = 0; ghosts = []; diveK = 0; chasers = []; chaseCd = 0; shoutC = null; shoutT = 0; chaseLow = false; leavers = [];
+  spd = 0; lean = 0; lastStepT = 0; ghosts = []; diveK = 0; chasers = []; teamSpawnT = 0; chaseCd = 0; shoutC = null; shoutT = 0; chaseLow = false; leavers = [];
 }
 
 function startGame() {
@@ -697,17 +697,6 @@ function advance(h) {
 // 피버: 머리부터 박으며 미친 듯이 돌진할 때 외치는 말
 const FEVER_SAY = ['나 좀 갈게요오오!!', '비켜요!! 퇴근이에요!!', '으아아아아아!!', '내일 할게요!!!', '아무도 날 못 막아!!', '칼퇴다아아아!!'];
 function afterLand() {
-  // 방금 옆을 지나친 팀장님은 자리를 떠나 추격 행렬에 합류한다
-  const passed = steps[cur - 1];
-  if (passed && passed.turn && !passed.gone) {
-    passed.gone = true;
-    // i: 계단 위 위치(소수), ox: 원래 서 있던 옆자리에서 계단으로 붙는 가로 오프셋
-    chasers.unshift({ name: leadName(cur - 1), i: cur - 1, ox: passed.bx - passed.x, t: 0, chasing: false,
-      flip0: steps[cur - 2] ? passed.bx < steps[cur - 2].x : passed.bx < passed.x, line: CHASE_SAY[Math.floor(Math.random() * CHASE_SAY.length)] });
-    if (!say) chaseShout(chasers[0]);
-    chaseCd = 2;
-    if (chasers.length > 3) { const c = chasers.pop(); c.fade = 0; leavers.push(c); } // 맨 뒤 사람은 지쳐서 스르르 사라진다
-  }
   gauge = Math.min(gauge, 1);
   maxCombo = Math.max(maxCombo, combo);
   ensure(cur + 80);
@@ -1087,17 +1076,21 @@ function update(dt) {
   // 게이지 50%까지는 화면 위 밖, 35%에 온몸이 보이고, 0이면 바로 뒤에서 붙잡는다 (chaseDist)
   if (state === 'dying' && deathReason === 'caught') chiefK += (0.15 - chiefK) * Math.min(1, dt * 8);
   else if (started) chiefK += (chaseDist(gauge) - chiefK) * Math.min(1, dt * 4);
-  // 팀장님 행렬: 게이지가 TEAM_IN 이상이면 화면 위 밖 멀찍이, 그 아래로 떨어질수록 부장님 바로 뒤까지 슬금슬금 다가온다 (teamDist)
-  // 줄 자리가 자기보다 아래로 내려올 때만 따라 내려간다 (계단을 거꾸로 뛰어 올라가지 않게). 그 전엔 제자리에서 펄펄 뛰다가
-  // 게이지가 다시 오르면 줄 자리가 뒤로 밀려나, 주인공이 내려가는 만큼 자연스럽게 멀어진다
+  // 불타는 팀장님 행렬 (길에 서 있던 팀장님과는 다른 사람들). 게이지가 TEAM_IN 아래로 떨어지면 화면 위 밖에서 한 명씩 나타나
+  // 부장님 뒤로 슬금슬금 다가오고 (teamDist), 게이지가 다시 오르면 줄 자리가 뒤로 밀려나 뒤처지다가 화면 밖에서 사라진다.
+  // 계단을 거꾸로 뛰어 올라가지 않게, 줄 자리가 자기보다 아래로 내려올 때만 따라 내려간다
+  teamSpawnT -= dt;
+  if (started && state === 'play' && gauge < TEAM_IN && chasers.length < 3 && teamSpawnT <= 0) {
+    teamSpawnT = 0.7;
+    chasers.push({ name: teamName(), i: cur - (chaseOff() + 1.5 + chasers.length * 0.85), ox: 0, t: 0,
+      line: CHASE_SAY[Math.floor(Math.random() * CHASE_SAY.length)] });
+  }
   chasers.forEach((c, r) => {
     c.t += dt;
     const ti = cur - teamDist(r);
-    if (ti > c.i) c.chasing = true; // 줄 자리가 내려오기 전까지는 원래 서 있던 자리에 가만히 서 있다
-    if (!c.chasing) return;
-    c.ox *= Math.exp(-8 * dt);
     if (ti > c.i) c.i += (ti - c.i) * Math.min(1, dt * (gauge < 0.1 || state === 'dying' ? 5 : 2.2));
   });
+  if (gauge >= TEAM_IN) chasers = chasers.filter(c => cur - c.i < chaseOff() + 2);
   leavers.forEach(c => c.fade += dt); leavers = leavers.filter(c => c.fade < 0.5);
   // 화면에 보이는 사람만 번갈아 소리친다 (한 번에 한 명). 게이지 25% 아래에선 부장님 "벌써 퇴근하나?"와 번갈아
   chaseCd -= dt; shoutT = Math.max(0, shoutT - dt);
@@ -1204,6 +1197,13 @@ function leadName(i) {
   const s = steps[i], who = zoneOf(floorOf(i)).who;
   const n = who ? who[s.li % who.length] : 'lead_' + (s.li + 1);
   return sp(n) ? n : 'lead_' + (s.li + 1);
+}
+function teamName() {
+  const pool = [];
+  for (let j = cur + 1; j < cur + 60 && j < steps.length; j++) if (steps[j].turn) { const n = leadName(j); if (!pool.includes(n)) pool.push(n); }
+  const fresh = pool.filter(n => !chasers.some(c => c.name === n));
+  const from = fresh.length ? fresh : pool.length ? pool : ['lead_1'];
+  return from[Math.floor(Math.random() * from.length)];
 }
 // 계단 번호(소수 가능) → 계단 위 위치 [x칸, y칸]. 0보다 위(시작 전)는 첫 계단 위쪽 허공
 function chasePos(idx) {
@@ -1561,12 +1561,6 @@ function render() {
     }
     for (let r = chasers.length - 1; r >= 0; r--) {
       const c = chasers[r], [bx, by] = chasePos(c.i), hx = sx(bx + c.ox);
-      if (!c.chasing) { // 아직 쫓아오기 전: 길막던 모습 그대로 제자리에 서 있다
-        const hy0 = sy(by) - 4;
-        drawSpr(c.name, hx, hy0, sprScale(c.name, c.name, 86), c.flip0);
-        if (c === shoutC && shoutT > 0 && state === 'play' && hy0 - 96 >= hudBottom + 30) shoutAt = [hx, hy0, c.line];
-        continue;
-      }
       const hy = sy(by) - 4 - Math.abs(Math.sin(T * 11 + r * 1.7)) * 6;
       if (sp(c.name)) rageFire(hx, hy, 86, rageK() * 0.85, r + 1);
       if (!drawSpr(c.name, hx, hy, sprScale(c.name, c.name, 86), vx > bx, { rot: Math.sin(T * 11 + r * 1.7) * 0.1 })) continue;
