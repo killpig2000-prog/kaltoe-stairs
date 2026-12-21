@@ -540,7 +540,7 @@ const STORE_KEY = 'kaltoe.v1';
 function loadRec() { try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; } }
 function saveRec(r) { try { localStorage.setItem(STORE_KEY, JSON.stringify(r)); } catch (e) {} }
 const rec = loadRec();
-// 계단 배치는 매일 똑같은 코스 하나. 기록도 하나 (최장 걸음 · 최단 퇴근 시각 · 도전 횟수)
+// 계단 배치는 매일 똑같은 코스 하나. 기록도 하나 (최장 걸음 · 최단 퇴근 시각 · 도전 횟수는 저장만)
 rec.course = rec.course || { best: 0, tries: 0 };
 
 // ================= 사운드 =================
@@ -894,12 +894,14 @@ const hint = document.getElementById('hint');
 const ovs = ['ovTitle', 'ovPause', 'ovOver'].map(id => document.getElementById(id));
 function showOverlay(id) { ovs.forEach(o => o.classList.toggle('show', o.id === id)); }
 function renderRecords() {
-  const c = rec.course;
-  const txt = c.best ? `${placeLabel(c.best)} (${c.best}걸음)` + (c.bestTime != null ? ` · 최단 퇴근 ${timeLabel(c.bestTime)}` : '') + ` · 도전 ${c.tries}회`
-    : (c.tries ? `기록 없음 · 도전 ${c.tries}회` : '아직 도전 안 함');
-  const el = document.getElementById('records');
+  const c = rec.course, el = document.getElementById('records');
+  el.textContent = '';
+  el.style.display = c.best ? '' : 'none'; // 기록이 있을 때만 한 줄 보여 준다 (도전 횟수는 안 보여 줌)
+  if (!c.best) return;
   el.textContent = '최고 기록: ';
-  const b = document.createElement('b'); b.textContent = txt; el.appendChild(b);
+  const b = document.createElement('b');
+  b.textContent = `${placeLabel(c.best)} (${c.best}걸음)` + (c.bestTime != null ? ` · 최단 퇴근 ${timeLabel(c.bestTime)}` : '');
+  el.appendChild(b);
 }
 const bannerEl = document.getElementById('banner');
 function showBanner(t, s, big) {
