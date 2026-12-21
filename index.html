@@ -171,20 +171,68 @@
   .nickRow input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(255,122,48,.25); }
   .tBottom .rankBtn { width:100%; margin:8px 0 0; font-size:17px; padding:7px 8px; }
   .tBottom .rankBtn[hidden] { display:none; }
-  #ovRank { z-index:30; background:rgba(13,12,24,.55); }
-  #ovRank h2 { margin-bottom:2px; }
-  .myRank { margin-top:10px; padding:9px 12px; border:2.5px solid var(--ink); border-radius:14px; background:#fff3e6; font-size:14px; font-weight:800; }
-  .myRank .sub { display:block; margin-top:2px; font-size:12.5px; font-weight:700; color:#5a5568; }
-  .rtabs { display:flex; gap:6px; margin-top:8px; }
-  .rtabs button { flex:1; font:inherit; font-size:13px; font-weight:800; border:2px solid var(--ink); border-radius:10px; padding:4px 6px; background:#fff; color:var(--ink); cursor:pointer; }
-  .rtabs button.on { background:var(--accent); color:#fff; }
-  .rlist { list-style:none; margin-top:10px; display:grid; gap:3px; font-size:14px; text-align:left; }
-  .rlist li { display:flex; gap:8px; align-items:baseline; padding:4px 8px; border-radius:8px; }
-  .rlist li.me { background:rgba(255,122,48,.16); }
-  .rlist .no { width:2.2em; text-align:right; font-weight:800; color:#8a8597; }
-  .rlist li:nth-child(-n+3) .no { color:var(--accent); }
-  .rlist .nm { flex:1; font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; }
-  .rlist .sc { color:#5a5568; white-space:nowrap; }
+  /* 랭킹 창: 시상대(1~3위) + 4~10위 카드 + 내 순위 바 */
+  #ovRank { z-index:30; background:rgba(13,12,24,.6); }
+  #ovRank .card { width:min(620px, 95vw); padding:16px 22px 16px; max-height:96vh; display:flex; flex-direction:column; overflow:hidden;
+    background:linear-gradient(180deg, #fff1dc 0, var(--paper) 150px); }
+  .rkBody { flex:1 1 auto; min-height:0; overflow:auto; margin:0 -8px; padding:0 8px 2px; overscroll-behavior:contain; }
+  .rkHead, .rtabs, .myRank, #ovRank .btns { flex:none; }
+  .rkHead { display:flex; align-items:center; justify-content:center; gap:6px; }
+  .rkHead canvas { width:76px; height:76px; display:none; margin:-6px 0 -4px; }
+  .rkHead h2 { font-family:var(--display); font-weight:400; font-size:clamp(40px, 8vw, 56px); line-height:1; letter-spacing:1px;
+    color:var(--ink); text-shadow:3px 3px 0 var(--gold); }
+  .rkHead p { font-size:13px; font-weight:800; color:#8a6d4a; margin-top:3px; }
+  .rtabs { display:flex; gap:8px; margin-top:12px; padding:5px; background:#efe3d0; border:2.5px solid var(--ink); border-radius:16px; }
+  .rtabs button { flex:1; font-family:var(--display); font-size:20px; border:0; border-radius:11px; padding:6px 6px 5px; background:transparent; color:#6b6275; cursor:pointer; }
+  .rtabs button.on { background:var(--accent); color:#fff; box-shadow:0 3px 0 var(--ink); }
+  .podium { display:grid; grid-template-columns:1fr 1.18fr 1fr; align-items:end; gap:10px; margin-top:14px; padding:0 4px;
+    border-bottom:4px solid var(--ink); }
+  .pod { display:flex; flex-direction:column; align-items:center; min-width:0; }
+  .pod .medal { width:50px; height:50px; border-radius:50%; border:3px solid var(--ink); display:grid; place-items:center;
+    font-family:var(--display); font-size:28px; line-height:1; box-shadow:0 3px 0 var(--ink); margin-bottom:6px; color:var(--ink); }
+  .pod.p1 .medal { width:62px; height:62px; font-size:36px; background:radial-gradient(circle at 35% 30%, #fff2b0, var(--gold) 60%, #e0a21c); }
+  .pod.p2 .medal { background:radial-gradient(circle at 35% 30%, #fff, #d6dde8 60%, #a9b4c4); }
+  .pod.p3 .medal { background:radial-gradient(circle at 35% 30%, #ffe1c4, #e7a26b 60%, #b9733d); }
+  .pod .nm { font-family:var(--display); font-size:clamp(18px, 4.2vw, 26px); line-height:1.15; max-width:100%;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ink); }
+  .pod.p1 .nm { font-size:clamp(21px, 5vw, 30px); }
+  .pod .sc { font-family:var(--display); font-size:clamp(19px, 4.4vw, 26px); line-height:1.1; color:var(--accent); margin-top:2px; }
+  .pod .pl { font-size:12px; font-weight:800; color:#7a7186; white-space:nowrap; }
+  .pod .base { width:100%; margin-top:8px; border:3px solid var(--ink); border-bottom:0; border-radius:12px 12px 0 0; }
+  .pod.p1 .base { height:74px; background:linear-gradient(180deg, #ffd65a, #f5a623); }
+  .pod.p2 .base { height:52px; background:linear-gradient(180deg, #e6ebf2, #b6c0cf); }
+  .pod.p3 .base { height:36px; background:linear-gradient(180deg, #f2b98a, #c98450); }
+  .pod.empty .nm, .pod.empty .sc { color:#c2b8a8; }
+  .pod.empty .medal { opacity:.45; }
+  .pod.me .nm::after, .rlist li.me .nm::after { content:'나'; display:inline-block; margin-left:5px; padding:1px 6px 0; border-radius:7px;
+    background:var(--accent); color:#fff; font-family:var(--body); font-size:11px; font-weight:900; vertical-align:middle; }
+  .rlist { list-style:none; margin-top:12px; display:grid; gap:6px; text-align:left; }
+  .rlist li { display:flex; gap:12px; align-items:center; padding:7px 14px; background:#fff; border:2.5px solid #e6d9c4; border-radius:14px; }
+  .rlist li.me { background:#fff1e0; border-color:var(--accent); }
+  .rlist .no { width:1.6em; text-align:center; font-family:var(--display); font-size:24px; line-height:1; color:#9a90a6; }
+  .rlist .nm { flex:1; min-width:0; font-family:var(--display); font-size:21px; line-height:1.2; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ink); }
+  .rlist .sc { text-align:right; white-space:nowrap; font-family:var(--display); font-size:20px; line-height:1.1; color:var(--ink); }
+  .rlist .sc small { display:block; font-family:var(--body); font-size:11.5px; font-weight:800; color:#8a8597; }
+  .myRank { margin-top:12px; display:flex; align-items:center; gap:14px; padding:10px 16px; text-align:left;
+    background:var(--ink); color:#fff; border-radius:16px; box-shadow:0 4px 0 #000; min-height:64px; }
+  .myRank .mrL { display:flex; flex-direction:column; align-items:center; min-width:74px; }
+  .myRank .lab { font-size:12px; font-weight:800; color:#b9b3c8; }
+  .myRank .no { font-family:var(--display); font-size:38px; line-height:1; color:var(--gold); }
+  .myRank .mrR { flex:1; min-width:0; }
+  .myRank .mrR b { display:block; font-family:var(--display); font-weight:400; font-size:22px; line-height:1.2; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .myRank .mrR span { display:block; font-size:13px; font-weight:700; color:#d8d3e4; }
+  .myRank.msg { justify-content:center; text-align:center; font-weight:800; font-size:15px; }
+  #ovRank .btns { margin-top:12px; }
+  @media (max-height:440px) { .rkHead { display:none; } .rtabs { margin-top:0 !important; } .rtabs button { font-size:16px; padding:3px; }
+    .myRank { min-height:0; padding:4px 12px; margin-top:6px; } .myRank .no { font-size:24px; } .myRank .mrR b { font-size:17px; }
+    #ovRank .btns { margin-top:6px; } #ovRank .btns .btn { padding:4px 8px; font-size:16px; } }
+  @media (max-height:600px) { #ovRank .card { padding:10px 16px 10px; } .rkHead p { display:none; } .rtabs { margin-top:7px; } .podium { margin-top:8px; } }
+  @media (max-height:760px) {
+    .rkHead canvas { width:56px; height:56px; } .rkHead h2 { font-size:40px; }
+    .pod.p1 .base { height:50px; } .pod.p2 .base { height:34px; } .pod.p3 .base { height:22px; }
+    .rlist li { padding:4px 12px; } .rlist .nm { font-size:19px; } .rlist .no { font-size:21px; }
+    .myRank { min-height:54px; padding:7px 14px; } .myRank .no { font-size:32px; }
+  }
   .rmsg { margin-top:8px; font-size:13px; color:#8a8597; }
   .lb { margin-top:6px; font-size:14px; font-weight:800; color:var(--accent); min-height:1em; }
   .tag { display:inline-block; font-size:12px; font-weight:800; background:var(--accent); color:#fff; padding:4px 11px;
@@ -358,10 +406,13 @@
 <!-- 랭킹 -->
 <div class="overlay" id="ovRank">
   <div class="card">
-    <h2>랭킹 TOP 10</h2>
+    <div class="rkHead"><canvas id="rkSpr" width="160" height="160"></canvas><div><h2>칼퇴 랭킹</h2><p>오늘의 칼퇴 장인 TOP 10</p></div></div>
     <div class="rtabs"><button type="button" data-k="steps" class="on">최장 기록</button><button type="button" data-k="time">최단 퇴근</button></div>
-    <ol class="rlist" id="rankList"></ol>
-    <div class="rmsg" id="rankMsg"></div>
+    <div class="rkBody">
+      <div class="podium" id="podium"></div>
+      <ol class="rlist" id="rankList"></ol>
+      <div class="rmsg" id="rankMsg"></div>
+    </div>
     <div class="myRank" id="myRank"></div>
     <div class="btns"><button class="btn primary" id="bRankClose">닫기 (Esc)</button></div>
   </div>
@@ -1029,18 +1080,29 @@ async function rankRpc(fn, body) {
 }
 let rankKind = 'steps';
 function rankScore(row) { return rankKind === 'time' ? timeLabel(row.best_time) : `${placeLabel(row.best)} · ${row.best}걸음`; }
+function mk(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+// [크게, 작게]: 최장 기록은 걸음 수 + 도달한 곳, 최단 퇴근은 시각
+function rankParts(row) { return rankKind === 'time' ? [timeLabel(row.best_time), '퇴근 시각'] : [`${row.best}걸음`, placeLabel(row.best)]; }
 async function loadRanking() {
-  const list = document.getElementById('rankList'), msg = document.getElementById('rankMsg');
+  const list = document.getElementById('rankList'), pod = document.getElementById('podium'), msg = document.getElementById('rankMsg');
   msg.textContent = '불러오는 중…';
   try {
     const rows = await rankRpc('kaltoe_top', { p_kind: rankKind, p_limit: 10 });
-    list.textContent = '';
     const me = getNick();
-    rows.forEach((row, n) => {
-      const li = document.createElement('li'); if (me && row.nick === me) li.className = 'me';
-      for (const [cls, t] of [['no', n + 1], ['nm', row.nick], ['sc', rankScore(row)]]) {
-        const sp = document.createElement('span'); sp.className = cls; sp.textContent = t; li.appendChild(sp);
-      }
+    pod.textContent = ''; list.textContent = '';
+    for (const k of [1, 0, 2]) { // 시상대: 2위 · 1위 · 3위
+      const row = rows[k], d = mk('div', `pod p${k + 1}` + (row ? '' : ' empty') + (row && me && row.nick === me ? ' me' : ''));
+      d.appendChild(mk('div', 'medal', k + 1));
+      d.appendChild(mk('div', 'nm', row ? row.nick : '비어 있음'));
+      const [big, small] = row ? rankParts(row) : ['-', '도전해 보세요'];
+      d.appendChild(mk('div', 'sc', big)); d.appendChild(mk('div', 'pl', small));
+      d.appendChild(mk('div', 'base'));
+      pod.appendChild(d);
+    }
+    rows.slice(3).forEach((row, n) => {
+      const li = mk('li', me && row.nick === me ? 'me' : '');
+      li.appendChild(mk('span', 'no', n + 4)); li.appendChild(mk('span', 'nm', row.nick));
+      const [big, small] = rankParts(row), sc = mk('span', 'sc', big); sc.appendChild(mk('small', '', small)); li.appendChild(sc);
       list.appendChild(li);
     });
     msg.textContent = rows.length ? '' : (rankKind === 'time' ? '아직 1층까지 퇴근한 사람이 없어요.' : '아직 기록이 없어요. 첫 번째가 되어 보세요!');
@@ -1050,21 +1112,27 @@ async function loadRanking() {
 // 내 순위: 서버에 저장된 이 기기의 기록 기준 (kaltoe_me)
 async function loadMyRank() {
   const el = document.getElementById('myRank');
-  const line = (main, sub) => { el.textContent = main; if (sub) { const s = document.createElement('span'); s.className = 'sub'; s.textContent = sub; el.appendChild(s); } };
-  if (!getNick()) return line('닉네임을 넣고 한 판 하면 내 순위가 보여요!');
-  if (!rec.course.best) return line(`${getNick()} 님은 아직 기록이 없어요`, '한 판 하고 오면 순위가 생겨요');
-  line('내 순위 불러오는 중…');
+  const say = t => { el.className = 'myRank msg'; el.textContent = t; };
+  const show = (no, name, detail) => {
+    el.className = 'myRank'; el.textContent = '';
+    const L = mk('div', 'mrL'); L.appendChild(mk('span', 'lab', '내 순위')); L.appendChild(mk('span', 'no', no)); el.appendChild(L);
+    const R = mk('div', 'mrR'); R.appendChild(mk('b', '', name)); R.appendChild(mk('span', '', detail)); el.appendChild(R);
+  };
+  const nick = getNick();
+  if (!nick) return say('닉네임을 넣고 한 판 하면 내 순위가 보여요!');
+  if (!rec.course.best) return say(`${nick} 님, 한 판 하고 오면 순위가 생겨요!`);
+  say('내 순위 불러오는 중…');
   try {
     const r = await rankRpc('kaltoe_me', { p_device: deviceId() });
-    if (!r || !r.best) return line(`${getNick()} 님은 아직 랭킹에 없어요`, '다음 판이 끝나면 올라가요');
+    if (!r || !r.best) return say(`${nick} 님은 다음 판이 끝나면 랭킹에 올라가요`);
     if (rankKind === 'time') {
-      if (r.time == null) return line('내 순위: 최단 퇴근 기록 없음', '1층 퇴근 게이트까지 가면 생겨요');
-      line(`내 순위 ${r.time}위 / ${r.total_time}명`, `${r.nick} · 최단 퇴근 ${timeLabel(r.best_time)}`);
-    } else line(`내 순위 ${r.steps}위 / ${r.total}명`, `${r.nick} · ${placeLabel(r.best)} · ${r.best}걸음`);
-  } catch (e) { line('내 순위를 불러오지 못했어요'); }
+      if (r.time == null) return show('-', r.nick, '1층 퇴근 게이트까지 가면 순위가 생겨요');
+      show(`${r.time}위`, r.nick, `최단 퇴근 ${timeLabel(r.best_time)} · ${r.total_time}명 중`);
+    } else show(`${r.steps}위`, r.nick, `${placeLabel(r.best)} · ${r.best}걸음 · ${r.total}명 중`);
+  } catch (e) { say('내 순위를 불러오지 못했어요'); }
 }
 let rankOpen = false;
-function openRank() { if (!rankOn()) return; rankOpen = true; document.getElementById('ovRank').classList.add('show'); loadRanking(); }
+function openRank() { if (!rankOn()) return; rankOpen = true; document.getElementById('ovRank').classList.add('show'); paintCard('rkSpr', 'player_cheer'); loadRanking(); }
 function closeRank() { rankOpen = false; document.getElementById('ovRank').classList.remove('show'); }
 // 내 최고 기록(이 기기)을 올린다. 서버는 더 좋은 기록일 때만 바꾼다
 async function submitScore(out) {
@@ -1453,10 +1521,10 @@ function chaseShout(c) { shoutC = c; shoutT = 1.2; }
 // 눌림과 늘어남. 공중(ht<1)에선 세로로 늘어나고, 착지 직후 납작하게 눌렸다가 살짝 튀어 오른 뒤 돌아온다
 const GHOST_LIFE = 0.24, LAND_T = 0.14;
 // 피버 머리 박기: 계단 경사(약 33도)를 따라 머리가 앞으로 가게 눕힌다 = 90 + 33도. 부들부들 떨림 포함
-// 전용 그림(player_dive, 눈 돌아간 얼굴)이 있으면 표정이 보이게 60도만, 없으면 달리기 그림을 123도 눕힌다
+// 전용 그림(player_dive, 눈 돌아간 얼굴)이 있으면 표정이 보이게 11도만, 없으면 달리기 그림을 123도 눕힌다
 const PLAYER_H = 82;
-function diveAng() { return sp('player_dive') ? 1.05 : 2.15; }
-function bodyAngle() { return facing * diveAng() * diveK + lean * (1 - diveK) + Math.sin(T * 32) * 0.09 * diveK; }
+function diveAng() { return sp('player_dive') ? 0.2 : 2.15; } // 피버 그림은 서서 미친 듯이 뛰는 자세라 살짝만 기울인다
+function bodyAngle() { return facing * diveAng() * diveK + lean * (1 - diveK) + Math.sin(T * 32) * (sp('player_dive') ? 0.05 : 0.09) * diveK; }
 // 달리기 그림. 피버 중엔 player_dive(눈 돌아간 얼굴, 에셋 세션 담당)가 있으면 그걸 쓴다
 function runFrame(i) {
   if (diveK > 0.5 && sp('player_dive')) return i % 2 && sp('player_dive2') ? 'player_dive2' : 'player_dive';
@@ -1832,7 +1900,7 @@ function render() {
   if (sp(pname)) {
     if (!falling && ht >= 1) { ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(px, py + 1, 15, 4, 0, 0, Math.PI * 2); ctx.fill(); }
     if (diving) { // 피버: 몸 가운데를 축으로 눕혀 머리부터 돌진 + 머리 위 별
-      const ang = bodyAngle(), cy = py + 1 - PLAYER_H / 2 * (1 - 0.25 * diveK);
+      const ang = bodyAngle(), cy = py + 1 - PLAYER_H / 2 * (1 - (sp('player_dive') ? 0 : 0.25) * diveK); // 눕힌 그림만 몸 가운데를 낮춘다
       drawSpr(pname, px, cy, pscale, facing === -1, { rot: ang, sx: ssx, sy: ssy, center: true });
       if (diveK > 0.5) { if (feverT > 0) ctx.restore(); dizzyStars(px + Math.sin(ang) * 30, cy - Math.cos(ang) * 30 - 26, (diveK - 0.5) * 2); if (feverT > 0) ctx.save(); }
     } else drawSpr(pname, px, py + 1, pscale, facing === -1, { rot: falling ? rot * 0.5 : lean, sx: ssx, sy: ssy });
