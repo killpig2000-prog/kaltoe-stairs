@@ -158,6 +158,25 @@
   .tBottom .records { margin-top:8px; }
   .tBottom .dex { margin-top:8px; }
   .tBottom .ctrl { margin-top:10px; }
+  .nickRow { display:flex; align-items:center; gap:8px; margin:0 0 9px; }
+  .nickRow label { font-weight:800; font-size:14px; white-space:nowrap; }
+  .nickRow input { flex:1; min-width:0; font:inherit; font-size:15px; font-weight:700; color:var(--ink); background:#fff;
+    border:2.5px solid var(--ink); border-radius:12px; padding:6px 10px; outline:none; }
+  .nickRow input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(255,122,48,.25); }
+  .rankBox[hidden] { display:none; }
+  .rtabs { display:flex; gap:6px; margin-top:8px; }
+  .rtabs button { flex:1; font:inherit; font-size:13px; font-weight:800; border:2px solid var(--ink); border-radius:10px; padding:4px 6px; background:#fff; color:var(--ink); cursor:pointer; }
+  .rtabs button.on { background:var(--accent); color:#fff; }
+  .rlist { list-style:none; margin-top:8px; display:grid; gap:3px; font-size:13px; }
+  .dex .rlist li { display:flex; gap:8px; align-items:baseline; padding:3px 6px; border-radius:8px; }
+  .dex .rlist li::before { display:none; }
+  .rlist li.me { background:rgba(255,122,48,.16); }
+  .rlist .no { width:2.2em; text-align:right; font-weight:800; color:#8a8597; }
+  .rlist li:nth-child(-n+3) .no { color:var(--accent); }
+  .rlist .nm { flex:1; font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; }
+  .rlist .sc { color:#5a5568; white-space:nowrap; }
+  .rmsg { margin-top:8px; font-size:13px; color:#8a8597; }
+  .lb { margin-top:6px; font-size:14px; font-weight:800; color:var(--accent); min-height:1em; }
   .tag { display:inline-block; font-size:12px; font-weight:800; background:var(--accent); color:#fff; padding:4px 11px;
     border-radius:99px; border:2px solid var(--ink); transform:rotate(-3deg); }
   .logo { font-family:var(--display); font-size:64px; line-height:1; margin-top:8px; letter-spacing:-1px; }
@@ -296,8 +315,15 @@
       <span><kbd data-pc="↓" data-touch="↓ 버튼">↓</kbd> 내려가기</span>
       <span><kbd data-pc="Space" data-touch="⇄ 버튼">Space</kbd> 방향 바꾸기</span>
     </div>
+    <div class="nickRow"><label for="nick">닉네임</label><input id="nick" maxlength="12" autocomplete="off" spellcheck="false" placeholder="랭킹에 표시될 이름"></div>
     <button class="btn primary go" id="bGo">칼퇴하기!</button>
     <div class="records" id="records"></div>
+    <details class="dex rankBox" id="rankBox" hidden>
+      <summary>랭킹</summary>
+      <div class="rtabs"><button type="button" data-k="steps" class="on">최장 기록</button><button type="button" data-k="time">최단 퇴근</button></div>
+      <ol class="rlist" id="rankList"></ol>
+      <div class="rmsg" id="rankMsg"></div>
+    </details>
     <details class="dex">
       <summary>게임 규칙</summary>
       <ul>
@@ -339,6 +365,7 @@
     <div class="rank" id="oRank"></div>
     <div class="extra" id="oExtra"></div>
     <div class="newrec" id="oNew"></div>
+    <div class="lb" id="oLB"></div>
     <div class="btns">
       <button class="btn primary" id="bRetry">다시 (Space)</button>
       <button class="btn" id="bCopy">결과 복사 (C)</button>
@@ -820,6 +847,7 @@ function finish() {
   if (runBestTime < Infinity && !(ct <= runBestTime)) { bestTime = runBestTime; newTime = true; }
   slot.best = best; if (bestTime != null) slot.bestTime = bestTime;
   saveRec(rec);
+  submitScore(document.getElementById('oLB'));
   const reached = goals > 0;
   const $ = id => document.getElementById(id);
   const yay = goals > 1 ? `그래도 ${goals}번 칼퇴했다 🎉` : '그래도 한 번은 칼퇴 성공 🎉';
@@ -893,6 +921,77 @@ function toTitle() { setup(); setState('title'); renderRecords(); showOverlay('o
 const hint = document.getElementById('hint');
 const ovs = ['ovTitle', 'ovPause', 'ovOver'].map(id => document.getElementById(id));
 function showOverlay(id) { ovs.forEach(o => o.classList.toggle('show', o.id === id)); }
+// ================= 랭킹 (Supabase) =================
+// supabase/kaltoe.sql 을 Supabase SQL Editor 에서 한 번 실행하고, 아래 두 값을 프로젝트 것으로 채우면 켜진다.
+// key 는 공개용(anon / publishable) 키. 비어 있으면 랭킹 UI 는 숨고 게임은 그대로 돈다
+const RANK = { url: '', key: '' };
+const rankOn = () => !!(RANK.url && RANK.key);
+const NICK_KEY = 'kaltoe.nick', DEV_KEY = 'kaltoe.dev';
+function getNick() { try { return (localStorage.getItem(NICK_KEY) || '').trim().slice(0, 12); } catch (e) { return ''; } }
+function deviceId() {
+  let d = null;
+  try { d = localStorage.getItem(DEV_KEY); } catch (e) {}
+  if (!d || !/^[0-9a-f-]{36}$/.test(d)) {
+    d = (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+      const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
+    try { localStorage.setItem(DEV_KEY, d); } catch (e) {}
+  }
+  return d;
+}
+async function rankRpc(fn, body) {
+  const h = { 'Content-Type': 'application/json', apikey: RANK.key };
+  if (RANK.key.startsWith('eyJ')) h.Authorization = 'Bearer ' + RANK.key; // 예전 anon(JWT) 키
+  const r = await fetch(RANK.url.replace(/\/+$/, '') + '/rest/v1/rpc/' + fn, { method: 'POST', headers: h, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(fn + ' ' + r.status);
+  return r.json();
+}
+let rankKind = 'steps';
+function rankScore(row) { return rankKind === 'time' ? timeLabel(row.best_time) : `${placeLabel(row.best)} · ${row.best}걸음`; }
+async function loadRanking() {
+  const list = document.getElementById('rankList'), msg = document.getElementById('rankMsg');
+  msg.textContent = '불러오는 중…';
+  try {
+    const rows = await rankRpc('kaltoe_top', { p_kind: rankKind, p_limit: 20 });
+    list.textContent = '';
+    const me = getNick();
+    rows.forEach((row, n) => {
+      const li = document.createElement('li'); if (me && row.nick === me) li.className = 'me';
+      for (const [cls, t] of [['no', n + 1], ['nm', row.nick], ['sc', rankScore(row)]]) {
+        const sp = document.createElement('span'); sp.className = cls; sp.textContent = t; li.appendChild(sp);
+      }
+      list.appendChild(li);
+    });
+    msg.textContent = rows.length ? '' : (rankKind === 'time' ? '아직 1층까지 퇴근한 사람이 없어요.' : '아직 기록이 없어요. 첫 번째가 되어 보세요!');
+  } catch (e) { msg.textContent = '랭킹을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.'; }
+}
+// 내 최고 기록(이 기기)을 올린다. 서버는 더 좋은 기록일 때만 바꾼다
+async function submitScore(out) {
+  if (out) out.textContent = '';
+  if (!rankOn() || !rec.course.best) return;
+  const nick = getNick();
+  if (!nick) { if (out) out.textContent = '닉네임을 넣으면 랭킹에 올라가요!'; return; }
+  try {
+    const r = await rankRpc('kaltoe_submit', { p_device: deviceId(), p_nick: nick, p_best: rec.course.best,
+      p_time: rec.course.bestTime != null ? rec.course.bestTime : null });
+    if (out) out.textContent = `🏆 최장 기록 ${r.steps}위` + (r.time ? ` · 최단 퇴근 ${r.time}위` : '') + ` (총 ${r.total}명)`;
+  } catch (e) { if (out) out.textContent = '랭킹 전송 실패 (인터넷 연결을 확인해 주세요)'; }
+}
+(function setupRanking() {
+  const input = document.getElementById('nick'), box = document.getElementById('rankBox');
+  input.value = getNick();
+  input.addEventListener('change', () => {
+    const v = input.value.trim().slice(0, 12); input.value = v;
+    try { localStorage.setItem(NICK_KEY, v); } catch (e) {}
+    if (v && rec.course.best) submitScore(null).then(() => { if (box.open) loadRanking(); }); // 닉네임만 바꿔도 순위표 이름이 바뀐다
+  });
+  if (!rankOn()) { document.querySelector('.nickRow').style.display = 'none'; return; }
+  box.hidden = false;
+  box.addEventListener('toggle', () => { if (box.open) loadRanking(); });
+  box.querySelectorAll('.rtabs button').forEach(b => b.addEventListener('click', () => {
+    rankKind = b.dataset.k; box.querySelectorAll('.rtabs button').forEach(x => x.classList.toggle('on', x === b)); loadRanking();
+  }));
+})();
+
 function renderRecords() {
   const c = rec.course, el = document.getElementById('records');
   el.textContent = '';
@@ -978,6 +1077,10 @@ function burst() {
 // ================= 입력 =================
 addEventListener('keydown', e => {
   const k = e.key;
+  if (e.target && e.target.tagName === 'INPUT') { // 닉네임 입력 중: 글자는 그대로, Enter 만 칼퇴 시작
+    if (k === 'Enter' && !e.isComposing && !e.repeat && state === 'title') { e.preventDefault(); e.target.blur(); goTitle(); }
+    return;
+  }
   if (['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', ' ', 'Spacebar'].includes(k)) e.preventDefault();
   if (k === 'm' || k === 'M' || k === 'ㅡ') { toggleMute(); return; }
   if (e.repeat) return;

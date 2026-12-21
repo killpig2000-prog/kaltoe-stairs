@@ -79,6 +79,18 @@ tools/
 - 최단 퇴근: 1층 퇴근 게이트에 가장 빨리 도착한 게임 속 시각
 - 도전 횟수
 
+## 랭킹 (Supabase)
+
+닉네임을 넣고 플레이하면 게임이 끝날 때 이 기기의 최고 기록이 올라가요. 순위는 최장 기록과 최단 퇴근, 두 가지예요. 설정 전에는 닉네임 칸과 랭킹이 숨고, 게임은 그대로 돌아가요.
+
+1. supabase.com에서 프로젝트를 만듭니다.
+2. SQL Editor에 `supabase/kaltoe.sql`을 통째로 붙여 넣고 Run.
+3. Project Settings → API에서 Project URL과 공개 키(anon 또는 publishable)를 복사해 `index.html`의 `const RANK = { url: '', key: '' }`에 넣습니다.
+
+- 기기(브라우저)마다 한 줄로 저장되고, 더 좋은 기록일 때만 바뀝니다. 닉네임은 바꾸면 바로 반영돼요.
+- 장난 기록 지우기: SQL Editor에서 `delete from public.kaltoe_scores where nick = '닉네임';`
+- 공개 키는 페이지에 그대로 보이는 게 정상이에요. 표는 잠겨 있고 `kaltoe_submit` / `kaltoe_top` 함수로만 읽고 씁니다.
+
 ## 배포
 
 GitHub Pages로 배포합니다 (Settings → Pages → `main` / root). `assets/src/`는 `.gitignore`로 빠져 있어 저장소에 올라가지 않습니다.
