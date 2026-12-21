@@ -209,6 +209,9 @@
   .rlist { list-style:none; margin-top:12px; display:grid; gap:6px; text-align:left; }
   .rlist li { display:flex; gap:12px; align-items:center; padding:7px 14px; background:#fff; border:2.5px solid #e6d9c4; border-radius:14px; }
   .rlist li.me { background:#fff1e0; border-color:var(--accent); }
+  .rlist li { min-height:52px; }
+  .rlist li.empty { background:rgba(255,255,255,.45); border-style:dashed; }
+  .rlist li.empty .nm, .rlist li.empty .sc { color:#c2b8a8; }
   .rlist .no { width:1.6em; text-align:center; font-family:var(--display); font-size:24px; line-height:1; color:#9a90a6; }
   .rlist .nm { flex:1; min-width:0; font-family:var(--display); font-size:21px; line-height:1.2; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ink); }
   .rlist .sc { text-align:right; white-space:nowrap; font-family:var(--display); font-size:20px; line-height:1.1; color:var(--ink); }
@@ -230,7 +233,7 @@
   @media (max-height:760px) {
     .rkHead canvas { width:56px; height:56px; } .rkHead h2 { font-size:40px; }
     .pod.p1 .base { height:50px; } .pod.p2 .base { height:34px; } .pod.p3 .base { height:22px; }
-    .rlist li { padding:4px 12px; } .rlist .nm { font-size:19px; } .rlist .no { font-size:21px; }
+    .rlist li { padding:4px 12px; min-height:44px; } .rlist .nm { font-size:19px; } .rlist .no { font-size:21px; }
     .myRank { min-height:54px; padding:7px 14px; } .myRank .no { font-size:32px; }
   }
   .rmsg { margin-top:8px; font-size:13px; color:#8a8597; }
@@ -1099,12 +1102,13 @@ async function loadRanking() {
       d.appendChild(mk('div', 'base'));
       pod.appendChild(d);
     }
-    rows.slice(3).forEach((row, n) => {
-      const li = mk('li', me && row.nick === me ? 'me' : '');
-      li.appendChild(mk('span', 'no', n + 4)); li.appendChild(mk('span', 'nm', row.nick));
-      const [big, small] = rankParts(row), sc = mk('span', 'sc', big); sc.appendChild(mk('small', '', small)); li.appendChild(sc);
-      list.appendChild(li);
-    });
+    for (let n = 3; n < 10; n++) { // 4~10위: 기록이 없어도 빈 칸을 보여 준다
+      const row = rows[n], li = mk('li', row ? (me && row.nick === me ? 'me' : '') : 'empty');
+      li.appendChild(mk('span', 'no', n + 1)); li.appendChild(mk('span', 'nm', row ? row.nick : '비어 있음'));
+      const [big, small] = row ? rankParts(row) : ['-', ''], sc = mk('span', 'sc', big);
+      if (small) sc.appendChild(mk('small', '', small));
+      li.appendChild(sc); list.appendChild(li);
+    }
     msg.textContent = rows.length ? '' : (rankKind === 'time' ? '아직 1층까지 퇴근한 사람이 없어요.' : '아직 기록이 없어요. 첫 번째가 되어 보세요!');
   } catch (e) { msg.textContent = '랭킹을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.'; }
   loadMyRank();
