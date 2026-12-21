@@ -182,7 +182,13 @@
   .rkHead h2 { font-family:var(--display); font-weight:400; font-size:clamp(40px, 8vw, 56px); line-height:1; letter-spacing:1px;
     color:var(--ink); text-shadow:3px 3px 0 var(--gold); }
   .rkHead p { font-size:13px; font-weight:800; color:#8a6d4a; margin-top:3px; }
-  .rtabs { display:flex; gap:8px; margin-top:12px; padding:5px; background:#efe3d0; border:2.5px solid var(--ink); border-radius:16px; }
+  .rmode { flex:none; display:flex; justify-content:center; gap:8px; margin-top:10px; }
+  .rmode button { font-family:var(--display); font-size:17px; padding:4px 16px 3px; border-radius:99px; border:2.5px solid var(--ink); background:#fff; color:#6b6275; cursor:pointer; }
+  .rmode button.on { background:var(--ink); color:#fff; }
+  .rmode button[data-m=hell].on { background:linear-gradient(180deg, #5a1414, #2a0a0a); color:#ffd2b0; text-shadow:0 0 8px rgba(255,80,40,.7); }
+  #ovRank.hell .card { background:linear-gradient(180deg, #ffe0d6 0, var(--paper) 150px); }
+  #ovRank.hell .rtabs button.on { background:#b3261e; }
+  .rtabs { display:flex; gap:8px; margin-top:10px; padding:5px; background:#efe3d0; border:2.5px solid var(--ink); border-radius:16px; }
   .rtabs button { flex:1; font-family:var(--display); font-size:20px; border:0; border-radius:11px; padding:6px 6px 5px; background:transparent; color:#6b6275; cursor:pointer; }
   .rtabs button.on { background:var(--accent); color:#fff; box-shadow:0 3px 0 var(--ink); }
   .podium { display:grid; grid-template-columns:1fr 1.18fr 1fr; align-items:end; gap:10px; margin-top:14px; padding:0 4px;
@@ -409,7 +415,8 @@
 <!-- 랭킹 -->
 <div class="overlay" id="ovRank">
   <div class="card">
-    <div class="rkHead"><canvas id="rkSpr" width="160" height="160"></canvas><div><h2>칼퇴 랭킹</h2><p>오늘의 칼퇴 장인 TOP 10</p></div></div>
+    <div class="rkHead"><canvas id="rkSpr" width="160" height="160"></canvas><div><h2>칼퇴 랭킹</h2><p id="rkSub">오늘의 칼퇴 장인 TOP 10</p></div></div>
+    <div class="rmode"><button type="button" data-m="normal" class="on">일반 모드</button><button type="button" data-m="hell">🔥 헬 모드</button></div>
     <div class="rtabs"><button type="button" data-k="steps" class="on">최장 기록</button><button type="button" data-k="time">최단 퇴근</button></div>
     <div class="rkBody">
       <div class="podium" id="podium"></div>
@@ -980,7 +987,7 @@ function finish() {
   if (runBestTime < Infinity && !(ct <= runBestTime)) { bestTime = runBestTime; newTime = true; }
   slot.best = best; if (bestTime != null) slot.bestTime = bestTime;
   saveRec(rec);
-  if (hell) document.getElementById('oLB').textContent = ''; else submitScore(document.getElementById('oLB')); // 랭킹은 기본 모드만
+  submitScore(document.getElementById('oLB'), hell ? 'hell' : 'normal'); // 헬 모드 랭킹은 따로
   const reached = goals > 0;
   const $ = id => document.getElementById(id);
   const yay = goals > 1 ? `그래도 ${goals}번 칼퇴했다 🎉` : '그래도 한 번은 칼퇴 성공 🎉';
@@ -1078,10 +1085,13 @@ async function rankRpc(fn, body) {
   const h = { 'Content-Type': 'application/json', apikey: RANK.key };
   if (RANK.key.startsWith('eyJ')) h.Authorization = 'Bearer ' + RANK.key; // 예전 anon(JWT) 키
   const r = await fetch(RANK.url.replace(/\/+$/, '') + '/rest/v1/rpc/' + fn, { method: 'POST', headers: h, body: JSON.stringify(body) });
+  // 서버에 모드(p_mode) 함수가 아직 없으면(kaltoe_mode.sql 실행 전) 일반 모드는 예전 방식으로 다시 묻는다
+  if (r.status === 404 && body.p_mode === 'normal') { const { p_mode, ...old } = body; return rankRpc(fn, old); }
   if (!r.ok) throw new Error(fn + ' ' + r.status);
   return r.json();
 }
-let rankKind = 'steps';
+let rankKind = 'steps', rankMode = 'normal'; // 순위 종류(최장/최단) · 모드(일반/헬)
+const modeSlot = m => m === 'hell' ? rec.hell : rec.course;
 function rankScore(row) { return rankKind === 'time' ? timeLabel(row.best_time) : `${placeLabel(row.best)} · ${row.best}걸음`; }
 function mk(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 // [크게, 작게]: 최장 기록은 걸음 수 + 도달한 곳, 최단 퇴근은 시각
@@ -1089,8 +1099,9 @@ function rankParts(row) { return rankKind === 'time' ? [timeLabel(row.best_time)
 async function loadRanking() {
   const list = document.getElementById('rankList'), pod = document.getElementById('podium'), msg = document.getElementById('rankMsg');
   msg.textContent = '불러오는 중…';
-  try {
-    const rows = await rankRpc('kaltoe_top', { p_kind: rankKind, p_limit: 10 });
+  let rows = [], failed = false;
+  try { rows = await rankRpc('kaltoe_top', { p_kind: rankKind, p_limit: 10, p_mode: rankMode }); } catch (e) { failed = true; }
+  {
     const me = getNick();
     pod.textContent = ''; list.textContent = '';
     for (const k of [1, 0, 2]) { // 시상대: 2위 · 1위 · 3위
@@ -1109,8 +1120,8 @@ async function loadRanking() {
       if (small) sc.appendChild(mk('small', '', small));
       li.appendChild(sc); list.appendChild(li);
     }
-    msg.textContent = rows.length ? '' : (rankKind === 'time' ? '아직 1층까지 퇴근한 사람이 없어요.' : '아직 기록이 없어요. 첫 번째가 되어 보세요!');
-  } catch (e) { msg.textContent = '랭킹을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.'; }
+    msg.textContent = failed ? '랭킹을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.' : rows.length ? '' : (rankKind === 'time' ? '아직 1층까지 퇴근한 사람이 없어요.' : rankMode === 'hell' ? '헬 모드 첫 번째 생존자가 되어 보세요!' : '아직 기록이 없어요. 첫 번째가 되어 보세요!');
+  }
   loadMyRank();
 }
 // 내 순위: 서버에 저장된 이 기기의 기록 기준 (kaltoe_me)
@@ -1124,10 +1135,10 @@ async function loadMyRank() {
   };
   const nick = getNick();
   if (!nick) return say('닉네임을 넣고 한 판 하면 내 순위가 보여요!');
-  if (!rec.course.best) return say(`${nick} 님, 한 판 하고 오면 순위가 생겨요!`);
+  if (!modeSlot(rankMode).best) return say(rankMode === 'hell' ? `${nick} 님, 헬 모드를 한 판 하면 순위가 생겨요!` : `${nick} 님, 한 판 하고 오면 순위가 생겨요!`);
   say('내 순위 불러오는 중…');
   try {
-    const r = await rankRpc('kaltoe_me', { p_device: deviceId() });
+    const r = await rankRpc('kaltoe_me', { p_device: deviceId(), p_mode: rankMode });
     if (!r || !r.best) return say(`${nick} 님은 다음 판이 끝나면 랭킹에 올라가요`);
     if (rankKind === 'time') {
       if (r.time == null) return show('-', r.nick, '1층 퇴근 게이트까지 가면 순위가 생겨요');
@@ -1136,18 +1147,28 @@ async function loadMyRank() {
   } catch (e) { say('내 순위를 불러오지 못했어요'); }
 }
 let rankOpen = false;
-function openRank() { if (!rankOn()) return; rankOpen = true; document.getElementById('ovRank').classList.add('show'); paintCard('rkSpr', 'player_cheer'); loadRanking(); }
+function setRankMode(m) {
+  rankMode = m; const box = document.getElementById('ovRank');
+  box.classList.toggle('hell', m === 'hell');
+  box.querySelectorAll('.rmode button').forEach(x => x.classList.toggle('on', x.dataset.m === m));
+  document.getElementById('rkSub').textContent = m === 'hell' ? '헬 모드 생존자 TOP 10' : '오늘의 칼퇴 장인 TOP 10';
+}
+function openRank() {
+  if (!rankOn()) return; rankOpen = true; setRankMode(hell ? 'hell' : 'normal'); // 마지막으로 한 모드의 랭킹부터
+  document.getElementById('ovRank').classList.add('show'); paintCard('rkSpr', 'player_cheer'); loadRanking();
+}
 function closeRank() { rankOpen = false; document.getElementById('ovRank').classList.remove('show'); }
 // 내 최고 기록(이 기기)을 올린다. 서버는 더 좋은 기록일 때만 바꾼다
-async function submitScore(out) {
+async function submitScore(out, mode = 'normal') {
   if (out) out.textContent = '';
-  if (!rankOn() || !rec.course.best) return;
+  const slot = modeSlot(mode);
+  if (!rankOn() || !slot.best) return;
   const nick = getNick();
   if (!nick) { if (out) out.textContent = '닉네임을 넣으면 랭킹에 올라가요!'; return; }
   try {
-    const r = await rankRpc('kaltoe_submit', { p_device: deviceId(), p_nick: nick, p_best: rec.course.best,
-      p_time: rec.course.bestTime != null ? rec.course.bestTime : null });
-    if (out) out.textContent = `🏆 최장 기록 ${r.steps}위` + (r.time ? ` · 최단 퇴근 ${r.time}위` : '') + ` (총 ${r.total}명)`;
+    const r = await rankRpc('kaltoe_submit', { p_device: deviceId(), p_nick: nick, p_best: slot.best,
+      p_time: slot.bestTime != null ? slot.bestTime : null, p_mode: mode });
+    if (out) out.textContent = (mode === 'hell' ? '🔥 헬 모드 ' : '🏆 ') + `최장 기록 ${r.steps}위` + (r.time ? ` · 최단 퇴근 ${r.time}위` : '') + ` (총 ${r.total}명)`;
   } catch (e) { if (out) out.textContent = '랭킹 전송 실패 (인터넷 연결을 확인해 주세요)'; }
 }
 (function setupRanking() {
@@ -1156,13 +1177,14 @@ async function submitScore(out) {
   input.addEventListener('change', () => {
     const v = input.value.trim().slice(0, 12); input.value = v;
     try { localStorage.setItem(NICK_KEY, v); } catch (e) {}
-    if (v && rec.course.best) submitScore(null); // 닉네임만 바꿔도 순위표 이름이 바뀐다
+    if (v) for (const m of ['normal', 'hell']) if (modeSlot(m).best) submitScore(null, m); // 닉네임만 바꿔도 순위표 이름이 바뀐다
   });
   if (!rankOn()) { document.querySelector('.nickRow').style.display = 'none'; return; }
   document.getElementById('bRank').hidden = false;
   document.getElementById('bRank').onclick = openRank;
   document.getElementById('bRankClose').onclick = closeRank;
   box.addEventListener('click', e => { if (e.target === box) closeRank(); }); // 바깥 누르면 닫기
+  box.querySelectorAll('.rmode button').forEach(b => b.addEventListener('click', () => { setRankMode(b.dataset.m); loadRanking(); }));
   box.querySelectorAll('.rtabs button').forEach(b => b.addEventListener('click', () => {
     rankKind = b.dataset.k; box.querySelectorAll('.rtabs button').forEach(x => x.classList.toggle('on', x === b)); loadRanking();
   }));
