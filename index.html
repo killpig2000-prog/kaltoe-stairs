@@ -388,7 +388,7 @@
 const cv = document.getElementById('cv');
 const ctx = cv.getContext('2d');
 let W = 0, H = 0;
-let hudBottom = 0;
+let hudBottom = 0, hudPx = 0, inWorld = 1; // hudBottom: 지금 좌표계 기준(월드 확대 중엔 확대 전 단위), hudPx: 실제 화면 px
 function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   W = innerWidth; H = innerHeight;
@@ -406,12 +406,23 @@ function placePause() {
   b.style.top = r.top + 'px'; b.style.height = r.height + 'px'; b.style.width = w + 'px'; b.style.right = (innerWidth - r.left + 8) + 'px';
 }
 function measureHud() {
-  hudBottom = 0;
-  for (const id of ['hl', 'hc', 'hr']) { const el = document.getElementById(id); if (el) hudBottom = Math.max(hudBottom, el.getBoundingClientRect().bottom); }
+  hudPx = 0;
+  for (const id of ['hl', 'hc', 'hr']) { const el = document.getElementById(id); if (el) hudPx = Math.max(hudPx, el.getBoundingClientRect().bottom); }
+  hudBottom = hudPx / inWorld;
 }
 // 주인공 위치: 화면 38% 지점, 단 위쪽 HUD + 말풍선 자리(약 140px)는 비워 둔다
 function cameraBaseY() { return Math.min(Math.max(H * 0.38, hudBottom + 140), H * 0.6); }
 addEventListener('resize', () => { resize(); placePause(); }); resize();
+// 큰 화면에선 게임 화면(계단·캐릭터·말풍선)을 통째로 확대한다: 세로로 발판이 10개쯤 보이게.
+// 좁은 화면(폰)은 가로로 계단 9칸이 들어가야 해서 그대로(1배). HUD·타이틀 화면은 DOM/화면 크기 기준이라 확대하지 않는다
+function zoomFor() { return clamp(Math.min(H / (10 * SH), W / (9 * SW)), 1, 3); }
+function withWorld(fn) {
+  const Z = zoomFor();
+  if (Z <= 1.001) return fn();
+  const W0 = W, H0 = H;
+  ctx.save(); ctx.scale(Z, Z); W = W0 / Z; H = H0 / Z; inWorld = Z; hudBottom = hudPx / Z;
+  try { fn(); } finally { ctx.restore(); W = W0; H = H0; inWorld = 1; hudBottom = hudPx; }
+}
 if (document.fonts) document.fonts.ready.then(measureHud); // 글꼴이 늦게 오면 HUD 높이가 바뀐다
 
 const SW = 72, SH = 46;          // 계단 간격(px)
@@ -483,9 +494,40 @@ const FRAMES = {};
 for (const S of [window.KALTOE_SPRITES, window.KALTOE_BLOCKERS, window.KALTOE_TITLE, window.KALTOE_FEVER]) {
   if (!S || !S.img || !S.frames) continue;
   const img = new Image();
-  img.onload = () => { img.ready = true; };
+  img.onload = () => { img.ready = true; makeHairs(); };
   img.src = S.img;
   for (const k in S.frames) FRAMES[k] = S.frames[k].concat([img]);
+}
+// 헬 모드: 팀장님(lead_1~4) 머리만 빨강/초록으로 칠한 그림을 만들어 'lead_1_r', 'lead_1_g' 로 등록한다
+const HAIR = { r: [[150, 18, 28], [255, 120, 95]], g: [[18, 118, 40], [160, 250, 120]] };
+function hairVariant(img, f, col) {
+  const [fx, fy, w, h] = f, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d'); g.drawImage(img, fx, fy, w, h, 0, 0, w, h);
+  const id = g.getImageData(0, 0, w, h), d = id.data, lim = Math.floor(h * 0.52), seedY = Math.floor(h * 0.22);
+  // 머리카락 색: 외곽선(아주 어두움)·피부(밝음)·노란 느낌표(주황끼 강함)가 아닌 어두운 갈색/회색
+  const isHair = p => { const r = d[p], gg = d[p + 1], b = d[p + 2], mx = Math.max(r, gg, b); return d[p + 3] > 100 && mx >= 32 && mx <= 140 && r >= b - 6 && r - b <= 70; };
+  const mark = new Uint8Array(w * h), q = [];
+  for (let y = 0; y < seedY; y++) for (let x = Math.floor(w * 0.35); x < w; x++) if (isHair((y * w + x) * 4)) { mark[y * w + x] = 1; q.push(y * w + x); }
+  while (q.length) { // 머리 꼭대기에서 이어진 부분만 (양복·느낌표는 안 칠한다)
+    const k = q.pop(), x = k % w, y = (k / w) | 0;
+    for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+      if (nx < 0 || nx >= w || ny < 0 || ny >= lim) continue;
+      const n = ny * w + nx; if (!mark[n] && isHair(n * 4)) { mark[n] = 1; q.push(n); }
+    }
+  }
+  const [a, b] = HAIR[col];
+  for (let k = 0; k < w * h; k++) if (mark[k]) {
+    const p = k * 4, t = clamp((0.3 * d[p] + 0.59 * d[p + 1] + 0.11 * d[p + 2] - 35) / 70, 0, 1);
+    for (let c = 0; c < 3; c++) d[p + c] = a[c] + (b[c] - a[c]) * t;
+  }
+  g.putImageData(id, 0, 0); cv.ready = true; return cv;
+}
+function makeHairs() {
+  for (let n = 1; n <= 4; n++) {
+    const f = sp('lead_' + n);
+    if (!f || FRAMES['lead_' + n + '_r']) continue;
+    try { for (const c of ['r', 'g']) FRAMES['lead_' + n + '_' + c] = [0, 0, f[2], f[3], hairVariant(f[4], f, c)]; } catch (e) {}
+  }
 }
 function sp(name) { const f = FRAMES[name]; return f && f[4].ready ? f : null; }
 // 같은 캐릭터의 모든 포즈는 기준 포즈 높이에 맞춘 같은 배율로 그린다
@@ -622,6 +664,10 @@ let spd = 0, lean = 0, lastStepT = 0, ghosts = []; // 달리기 연출: 속도(�
 let diveK = 0; // 피버 머리 박기 자세 (0 = 서서 달림, 1 = 머리부터 돌진)
 let chasers = [], teamSpawnT = 0; // 불타는 추격 팀장님들(길막이와 별개): 게이지가 바닥나면 위에서 나타나 부장님 뒤에 줄줄이 붙는다 (최대 3명)
 let goals = 0, runBestTime = Infinity, dayStartAt = 0, flashT = 0; // 퇴근 횟수, 이번 판 최단 퇴근, 오늘 시작 시각
+// 헬 모드: 조작은 같지만 길막이가 모두 팀장님. 빨간 머리 팀장님은 ↓ 로 꺾고(이때 Space 는 직진 = 충돌), 초록 머리는 평소처럼 Space 로 꺾는다
+let hell = false;
+function hairOf(i) { return (h32(i * 31 + 7) >>> 3) & 1 ? 'r' : 'g'; } // 코스처럼 매일 같다 (난수는 건드리지 않는다)
+function swapAhead() { const s = steps[cur + 1]; return hell && !!s && s.turn && hairOf(cur + 1) === 'r'; }
 
 function setState(s) { state = s; document.body.dataset.state = s; }
 
@@ -688,14 +734,16 @@ function speak(text, loud, force) {
 }
 
 // ================= 조작 =================
-function step() { // ↓
+function step(raw) { // ↓ (헬 모드 빨간 머리 앞에서는 꺾기)
   if (state !== 'play') return;
+  if (!raw && swapAhead()) return turn(true);
   begin();
   if (steps[cur + 1].dx !== facing) return die('blocked');
   advance(9);
 }
-function turn() { // Space
+function turn(raw) { // Space (헬 모드 빨간 머리 앞에서는 직진 = 충돌)
   if (state !== 'play') return;
+  if (!raw && swapAhead()) return step(true);
   begin();
   facing = -facing;
   if (steps[cur + 1].dx !== facing) return die('fall');
@@ -1299,7 +1347,9 @@ function drawPerson(x, y, face, o) {
 // ================= 추격 =================
 // 계단 i 옆에 서 있는 길막이(팀장님/구역별 인물) 스프라이트 이름
 function leadName(i) {
-  const s = steps[i], who = zoneOf(floorOf(i)).who;
+  const s = steps[i];
+  if (hell) { const n = 'lead_' + (s.li + 1) + '_' + hairOf(i); return sp(n) ? n : 'lead_' + (s.li + 1); }
+  const who = zoneOf(floorOf(i)).who;
   const n = who ? who[s.li % who.length] : 'lead_' + (s.li + 1);
   return sp(n) ? n : 'lead_' + (s.li + 1);
 }
@@ -1448,7 +1498,9 @@ function drawSky(x, y, w, h, f, roof) {
 }
 
 function drawSign(x, y, label) {
-  ctx.save();
+  const a = state === 'title' ? 1 : clamp((y - hudBottom - 4) / 24, 0, 1); // HUD(층 패널) 밑으로 들어가면 흐려지며 숨는다
+  if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha *= a;
   ctx.font = `20px ${DISPLAY}`;
   const text = `▼ ${label}`;
   const w = ctx.measureText(text).width + 22;
@@ -1986,8 +2038,8 @@ function drawTitle(dt) {
 function loop(now) {
   const dt = Math.min((now - (lastT || now)) / 1000, 0.05);
   lastT = now;
-  update(dt);
-  if (state === 'title' && titleReady()) drawTitle(dt); else render();
+  withWorld(() => update(dt));
+  if (state === 'title' && titleReady()) drawTitle(dt); else withWorld(render);
   requestAnimationFrame(loop);
 }
 
