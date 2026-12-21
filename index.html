@@ -702,7 +702,8 @@ function afterLand() {
   if (passed && passed.turn && !passed.gone) {
     passed.gone = true;
     // i: 계단 위 위치(소수), ox: 원래 서 있던 옆자리에서 계단으로 붙는 가로 오프셋
-    chasers.unshift({ name: leadName(cur - 1), i: cur - 1, ox: passed.bx - passed.x, t: 0, line: CHASE_SAY[Math.floor(Math.random() * CHASE_SAY.length)] });
+    chasers.unshift({ name: leadName(cur - 1), i: cur - 1, ox: passed.bx - passed.x, t: 0, chasing: false,
+      flip0: steps[cur - 2] ? passed.bx < steps[cur - 2].x : passed.bx < passed.x, line: CHASE_SAY[Math.floor(Math.random() * CHASE_SAY.length)] });
     if (!say) chaseShout(chasers[0]);
     chaseCd = 2;
     if (chasers.length > 3) { const c = chasers.pop(); c.fade = 0; leavers.push(c); } // 맨 뒤 사람은 지쳐서 스르르 사라진다
@@ -1090,8 +1091,11 @@ function update(dt) {
   // 줄 자리가 자기보다 아래로 내려올 때만 따라 내려간다 (계단을 거꾸로 뛰어 올라가지 않게). 그 전엔 제자리에서 펄펄 뛰다가
   // 게이지가 다시 오르면 줄 자리가 뒤로 밀려나, 주인공이 내려가는 만큼 자연스럽게 멀어진다
   chasers.forEach((c, r) => {
-    c.t += dt; c.ox *= Math.exp(-8 * dt);
+    c.t += dt;
     const ti = cur - teamDist(r);
+    if (ti > c.i) c.chasing = true; // 줄 자리가 내려오기 전까지는 원래 서 있던 자리에 가만히 서 있다
+    if (!c.chasing) return;
+    c.ox *= Math.exp(-8 * dt);
     if (ti > c.i) c.i += (ti - c.i) * Math.min(1, dt * (gauge < 0.1 || state === 'dying' ? 5 : 2.2));
   });
   leavers.forEach(c => c.fade += dt); leavers = leavers.filter(c => c.fade < 0.5);
@@ -1556,7 +1560,14 @@ function render() {
       drawSpr(c.name, sx(bx + c.ox), sy(by) - 4, sprScale(c.name, c.name, 86), vx > bx, { alpha: 1 - c.fade / 0.5 });
     }
     for (let r = chasers.length - 1; r >= 0; r--) {
-      const c = chasers[r], [bx, by] = chasePos(c.i), hx = sx(bx + c.ox), hy = sy(by) - 4 - Math.abs(Math.sin(T * 11 + r * 1.7)) * 6;
+      const c = chasers[r], [bx, by] = chasePos(c.i), hx = sx(bx + c.ox);
+      if (!c.chasing) { // 아직 쫓아오기 전: 길막던 모습 그대로 제자리에 서 있다
+        const hy0 = sy(by) - 4;
+        drawSpr(c.name, hx, hy0, sprScale(c.name, c.name, 86), c.flip0);
+        if (c === shoutC && shoutT > 0 && state === 'play' && hy0 - 96 >= hudBottom + 30) shoutAt = [hx, hy0, c.line];
+        continue;
+      }
+      const hy = sy(by) - 4 - Math.abs(Math.sin(T * 11 + r * 1.7)) * 6;
       if (sp(c.name)) rageFire(hx, hy, 86, rageK() * 0.85, r + 1);
       if (!drawSpr(c.name, hx, hy, sprScale(c.name, c.name, 86), vx > bx, { rot: Math.sin(T * 11 + r * 1.7) * 0.1 })) continue;
       // 분노 표시 💢 (두근두근)
