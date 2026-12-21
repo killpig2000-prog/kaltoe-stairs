@@ -1100,7 +1100,11 @@ async function loadRanking() {
   const list = document.getElementById('rankList'), pod = document.getElementById('podium'), msg = document.getElementById('rankMsg');
   msg.textContent = '불러오는 중…';
   let rows = [], failed = false;
-  try { rows = await rankRpc('kaltoe_top', { p_kind: rankKind, p_limit: 10, p_mode: rankMode }); } catch (e) { failed = true; }
+  try { rows = await rankRpc('kaltoe_top', { p_kind: rankKind, p_limit: 30, p_mode: rankMode }); } catch (e) { failed = true; }
+  { // 같은 닉네임은 한 번만 (정렬된 순서라 처음 나온 줄이 그 닉네임의 최고 기록)
+    const seen = new Set();
+    rows = (Array.isArray(rows) ? rows : []).filter(r => { const k = String(r.nick || '').trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 10);
+  }
   {
     const me = getNick();
     pod.textContent = ''; list.textContent = '';
