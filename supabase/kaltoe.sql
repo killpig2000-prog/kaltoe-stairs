@@ -52,5 +52,7 @@ $$;
 grant execute on function public.kaltoe_submit(uuid, text, int, double precision) to anon, authenticated;
 grant execute on function public.kaltoe_top(text, int) to anon, authenticated;
 
+-- 내 순위 함수와 동점 처리 개선은 kaltoe_me.sql 에 있다 (이 파일 다음에 이어서 Run)
+
 -- 관리: 장난 기록 지우기 →  delete from public.kaltoe_scores where nick = '닉네임';
 -- 전체 초기화         →  truncate public.kaltoe_scores;
