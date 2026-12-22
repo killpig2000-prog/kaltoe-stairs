@@ -797,6 +797,7 @@ function setup() {
   say = null; sayCd = 0; panicSaid = false;
   goals = 0; runBestTime = Infinity; dayStartAt = 0; flashT = 0; skip = null;
   spd = 0; lean = 0; lastStepT = 0; ghosts = []; diveK = 0; chasers = []; teamSpawnT = 0; chaseCd = 0; shoutC = null; shoutT = 0; chaseLow = false; leavers = [];
+  stepTs = []; bossTs = []; botWhy = '';
 }
 
 function startGame() {
@@ -823,6 +824,34 @@ function speak(text, loud, force) {
   if (!force && (say || sayCd > 0)) return;
   say = { text, loud, t: 0, dur: loud ? 1.4 : 1.9 };
   sayCd = 3.5;
+}
+
+// ================= 매크로/봇 감지 =================
+// 사람 손으로는 낼 수 없는 입력이면 이번 판 기록은 저장도 랭킹 전송도 하지 않는다.
+// · 1초에 ↓/Space 16번 이상 (서류 탑 연타는 23번 이상)
+// · 빠른 입력이 40번 넘게 기계처럼 일정한 간격 (흔들림 6% 미만)
+// · 스크립트가 만든 가짜 키 입력
+// · 판 전체 평균이 초당 9걸음 넘게 빠름 (사람 최고 기록은 초당 3~4걸음 수준)
+const BOT = { step1s: 15, boss1s: 22, rhythmN: 40, rhythmCv: 0.06, avgMax: 9 };
+let stepTs = [], bossTs = [], botWhy = '';
+function noteInput(e, isBoss) {
+  if (botWhy) return;
+  if (e && e.isTrusted === false) { botWhy = 'script'; return; }
+  const t = performance.now() / 1000, a = isBoss ? bossTs : stepTs;
+  a.push(t); if (a.length > 60) a.shift();
+  let n = 0; for (let i = a.length - 1; i >= 0 && t - a[i] < 1; i--) n++;
+  if (n > (isBoss ? BOT.boss1s : BOT.step1s)) { botWhy = 'speed'; return; }
+  if (!isBoss && a.length > BOT.rhythmN) {
+    const iv = []; for (let i = a.length - BOT.rhythmN; i < a.length; i++) iv.push(a[i] - a[i - 1]);
+    const m = iv.reduce((x, y) => x + y, 0) / iv.length;
+    const sd = Math.sqrt(iv.reduce((x, y) => x + (y - m) * (y - m), 0) / iv.length);
+    if (m < 0.2 && sd / m < BOT.rhythmCv) botWhy = 'rhythm';
+  }
+}
+function botCheckRun() { // 판이 끝날 때 평균 속도 검사
+  if (!botWhy && cur >= 100 && elapsed > 0 && cur / elapsed > BOT.avgMax) botWhy = 'speed';
+  if (!botWhy && runBestTime < GOAL_STEPS / BOT.avgMax) botWhy = 'speed';
+  return botWhy;
 }
 
 // ================= 조작 =================
@@ -983,11 +1012,14 @@ function finish() {
   const slot = hell ? rec.hell : rec.course;
   const cb = slot.best, ct = slot.bestTime;
   best = cb; bestTime = ct;
-  if (n > cb) { best = n; newRec = true; }
-  if (runBestTime < Infinity && !(ct <= runBestTime)) { bestTime = runBestTime; newTime = true; }
-  slot.best = best; if (bestTime != null) slot.bestTime = bestTime;
-  saveRec(rec);
-  submitScore(document.getElementById('oLB'), hell ? 'hell' : 'normal'); // 헬 모드 랭킹은 따로
+  const bot = botCheckRun(); // 사람 손이 아닌 것 같으면 이번 판은 기록·랭킹에서 뺀다
+  if (!bot) {
+    if (n > cb) { best = n; newRec = true; }
+    if (runBestTime < Infinity && !(ct <= runBestTime)) { bestTime = runBestTime; newTime = true; }
+    slot.best = best; if (bestTime != null) slot.bestTime = bestTime;
+    saveRec(rec);
+    submitScore(document.getElementById('oLB'), hell ? 'hell' : 'normal'); // 헬 모드 랭킹은 따로
+  } else document.getElementById('oLB').textContent = '🤖 사람 손으로는 어려운 입력이 감지돼서 이번 판은 기록·랭킹에서 빠졌어요';
   const reached = goals > 0;
   const $ = id => document.getElementById(id);
   const yay = goals > 1 ? `그래도 ${goals}번 칼퇴했다 🎉` : '그래도 한 번은 칼퇴 성공 🎉';
@@ -1297,11 +1329,11 @@ addEventListener('keydown', e => {
     else if (k === 'h' || k === 'H' || k === 'ㅗ') goTitle(true);
   } else if (state === 'play') {
     if (isPause) pause();
-    else if (k === 'ArrowDown') step();
-    else if (isSpace) turn();
+    else if (k === 'ArrowDown') { noteInput(e); step(); }
+    else if (isSpace) { noteInput(e); turn(); }
   } else if (state === 'boss') {
     if (isPause) pause();
-    else if (isSpace || k === 'ArrowDown') hitBoss();
+    else if (isSpace || k === 'ArrowDown') { noteInput(e, true); hitBoss(); }
   } else if (state === 'pause') {
     if (isPause || isSpace || k === 'Enter') resume();
   } else if (state === 'over') {
@@ -1334,7 +1366,8 @@ if (matchMedia('(pointer:coarse)').matches) {
 document.querySelectorAll('#touch button').forEach(b => b.addEventListener('pointerdown', e => {
   e.preventDefault();
   if (state === 'title') return startGame();
-  if (state === 'boss') return hitBoss();
+  if (state === 'boss') { noteInput(e, true); return hitBoss(); }
+  if (state === 'play') noteInput(e);
   if (b.dataset.k === 'D') step(); else turn();
 }));
 
